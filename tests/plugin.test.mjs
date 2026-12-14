@@ -86,7 +86,7 @@ test('描述里写清注入机制和不占上下文', () => {
   apply(ctx, {})
   const chat = ctx.registered.find((t) => t.name === 'deepseek_chat')
   assert.match(chat.description, /读成文本拼进消息/)
-  assert.match(chat.description, /不会占用你的上下文/)
+  assert.match(chat.description, /不占你的上下文/)
   assert.match(chat.description, /登录/)
 })
 
