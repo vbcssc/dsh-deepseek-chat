@@ -89,6 +89,38 @@ chrome.exe --app=https://chat.deepseek.com/ \
 | Qwen4-Max 平台 | 9336 |
 | **DeepSeek** | **9337** |
 
+## 踩过的坑
+
+**页面被判成 hidden 时，读不到任何消息。** 这是最花时间的一个。窗口被遮挡时
+Chrome 把页面标成 `document.visibilityState === "hidden"`，DeepSeek 的虚拟列表
+在这种情况下**什么都不渲染**——发送照常成功（网络请求发了、URL 变成会话页），
+但 DOM 里 `.ds-message` 数量是 0，读回答只能拿到空串，表现为「等了 180 秒没有回答」。
+
+修法两条：`connect()` 里调 `Page.bringToFront` + `Emulation.setFocusEmulationEnabled`，
+启动参数再加 `--disable-features=CalculateNativeWinOcclusion`。
+
+**发送按钮不是最先找到的那个。** 输入框右边有两个 34×34 的按钮：
+`ds-button--iconLabelPrimary`（不是发送，点它没反应）和
+`ds-button--filled`（圆形主按钮，真正的发送）。用后者。
+
+**Enter 发不出去。** `rawKeyDown + text` 和 `keyDown` 两种都试过，输入框里留着字
+就是不发。最终走 `el.click()`。
+
+**输入长文本后按钮会跑。** textarea 被撑高，按钮跟着往下移（实测从输入框中心
+跑到下方 197px），所以不能用「同一水平线」定位，得按「输入框右边缘 + 下方 200px 内」。
+
+**不能用 `el.value = ...` 赋值。** 页面看着有字，但 React 内部 state 没更新，
+随后点发送会发出空消息。必须用 CDP 的 `Input.insertText`。
+
+## 选择器
+
+| 目标 | 选择器 | 备注 |
+|---|---|---|
+| 输入框 | `textarea[placeholder*="发送消息"]` | 没有 id，class 是哈希 |
+| 发送按钮 | `div[role="button"].ds-button--filled` | 圆形主按钮 |
+| 回答正文 | `.ds-assistant-message-main-content` | 思考内容在 `.ds-think-content` 里，不在此容器内 |
+| 开关 | `.ds-toggle-button` | 状态在 `aria-pressed` 上，`el.click()` 可翻 |
+
 ## 测试
 
 ```sh

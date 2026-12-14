@@ -115,6 +115,8 @@ try {
       files: r.files,
       injected_bytes: r.injectedBytes,
       message_chars: r.messageChars,
+      thinking: r.thinking,
+      search: r.search,
     })
   }
 } catch (e) {
