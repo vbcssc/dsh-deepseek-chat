@@ -1,0 +1,40 @@
+# ============================================================================
+# dsh-deepseek-chat —— DSH bundle patch
+# ============================================================================
+# 插件挂载声明：DSH 启动时把本插件插进 profile 的配置树。
+#
+# 安装（本地开发，link 到源码目录）：
+#   dsh plugin --profile desktop add "link:D:\docker_and_big_models\开源仓库-分析区\dsh-deepseek-chat"
+# 然后在 ~/.dsh/profiles/desktop/package.json 的 dsh.profile.bundles 里
+# 加上 "dsh-deepseek-chat"，重启 DSH 生效。
+#
+# ⚠️ `name:` 必须与安装后的包名完全一致（这里是 dsh-deepseek-chat）。
+#
+# 首次使用前要在那个专用 Chrome 窗口里登录一次 DeepSeek 账号
+# （桌面快捷方式「DeepSeek Chat」或插件自动拉起的那个窗口）。
+# ============================================================================
+
+- insert:
+    - id: dsh-deepseek-chat
+      name: dsh-deepseek-chat
+      config:
+        enabled: true
+        # 专用 CDP 端口。和千问（9333）、MiniMax（9335）、Qwen4-Max 平台（9336）错开。
+        cdpPort: 9337
+        # Chrome 主程序
+        chromeExe: 'C:\Program Files\Google\Chrome\Application\chrome.exe'
+        # 专用配置目录。空串 = %LOCALAPPDATA%\dsh\chrome-profile-deepseek。
+        # 和桌面快捷方式「DeepSeek Chat」共用，双击打开的窗口插件能直接接管。
+        profileDir: ''
+        # 站点地址；每次提问都会导航到这里，等于开一个新对话
+        homeUrl: 'https://chat.deepseek.com/'
+        # 一次提问的等待上限（毫秒）
+        timeoutMs: 180000
+        # CDP 不通时是否自动拉起专用 Chrome
+        autoLaunch: true
+        # 用 --app=<homeUrl> 起成独立应用窗口（无地址栏、无标签页）
+        appMode: true
+        # 发送前点亮「深度思考」。读代码要它先想清楚，默认开。
+        autoThinking: true
+        # 发送前点亮「联网搜索」。默认关：读本地代码用不上，开着还会变慢。
+        autoSearch: false
