@@ -69,11 +69,15 @@ test('注册 deepseek_chat 与 deepseek_status', () => {
   assert.deepEqual(ctx.registered.map((t) => t.name).sort(), ['deepseek_chat', 'deepseek_status'])
 })
 
-test('deepseek_chat 的 schema 声明 prompt / files / timeout_ms', () => {
+test('deepseek_chat 的 schema 声明 prompt / files / timeout_ms / wait / read', () => {
   const ctx = fakeCtx()
   apply(ctx, {})
   const chat = ctx.registered.find((t) => t.name === 'deepseek_chat')
-  assert.deepEqual(chat.parameters.required, ['prompt'])
+  // prompt 不再是硬必需：read: true 只读会话、不发送任何东西
+  assert.deepEqual(chat.parameters.required ?? [], [])
+  assert.equal(chat.parameters.properties.wait.type, 'boolean')
+  assert.equal(chat.parameters.properties.read.type, 'boolean')
+  assert.equal(chat.parameters.properties.session.type, 'string')
   assert.equal(chat.parameters.properties.prompt.type, 'string')
   assert.equal(chat.parameters.properties.files.type, 'array')
   assert.equal(chat.parameters.properties.files.items.type, 'string')

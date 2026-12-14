@@ -93,11 +93,25 @@ try {
     if (typeof j.homeUrl === 'string' && j.homeUrl) opts.site = j.homeUrl
     if (j.autoThinking !== undefined) opts.autoThinking = Boolean(j.autoThinking)
     if (j.autoSearch !== undefined) opts.autoSearch = Boolean(j.autoSearch)
+    if (j.action !== undefined) opts.action = String(j.action)
+    if (j.session !== undefined) opts.session = String(j.session)
+    if (j.wait !== undefined) opts.wait = j.wait !== false
     bridge.autoThinking = opts.autoThinking
     bridge.autoSearch = opts.autoSearch
   }
 
-  if (!opts.prompt || !opts.prompt.trim()) {
+  // read 模式：只打开会话读最后一条回答，不发送任何东西
+  if (opts.action === 'read') {
+    if (!opts.session) {
+      out({ ok: false, error: 'read 需要 session（上一次调用返回的 sessionId）' })
+      process.exitCode = 1
+    } else {
+      await bridge.connect()
+      const t0 = Date.now()
+      const r = await bridge.readSessionAnswer(opts.session, { timeoutMs: opts.timeoutMs })
+      out({ ok: true, answer: r.answer, seconds: (Date.now() - t0) / 1000, sessionId: r.sessionId, pending: Boolean(r.pending) })
+    }
+  } else if (!opts.prompt || !opts.prompt.trim()) {
     out({ ok: false, error: 'prompt 不能为空' })
     process.exitCode = 1
   } else {
@@ -106,6 +120,7 @@ try {
       prompt: opts.prompt,
       files: opts.files,
       timeoutMs: opts.timeoutMs,
+      wait: opts.wait !== false,
     })
     out({
       ok: true,
@@ -117,6 +132,8 @@ try {
       message_chars: r.messageChars,
       thinking: r.thinking,
       search: r.search,
+      sessionId: r.sessionId,
+      pending: Boolean(r.pending),
     })
   }
 } catch (e) {
