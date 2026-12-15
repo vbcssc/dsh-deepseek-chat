@@ -87,6 +87,41 @@ chrome.exe --app=https://chat.deepseek.com/ \
 
 `--app=` 起成无地址栏的独立窗口。
 
+## 上下文用量（usage）
+
+网页版没有「压缩上下文」命令，页面上也不直接显示用了多少。但 DeepSeek 自己的 `/api/v0/chat/completion` 流式响应里带着真实统计（`accumulated_token_usage` 和 `usage_breakdown`）。这些数字不在 DOM 里，所以插件在页面里 hook 了 `XMLHttpRequest`，把最近一次 completion 的数值抄到 `window.__dshUsageHook`，随 `deepseek_chat` 的返回值一起给出：
+
+```json
+"usage": {
+  "percent": 0.006595734627016129,
+  "progress": 0.00006595734627016129,
+  "text": "截至本轮，对话长度已用 0%",
+  "input_tokens": 66,
+  "output_tokens": 16,
+  "total_tokens": 82,
+  "accumulated_token_usage": 67,
+  "cost": "0.00026 元"
+}
+```
+
+响应里的原文（实测）：
+
+```json
+"usage_breakdown": {
+  "footer": { "text": "截至本轮，对话长度已用 0%", "progress": 6.595734627016129e-05 },
+  "sections": [{ "items": [
+    { "title": "输入", "subtitle": "缓存未命中", "quantity": "66 tokens" },
+    { "title": "输出", "quantity": "23 tokens" }
+  ]}]
+}
+```
+
+- `percent` = `progress × 100`，是 DeepSeek 自己算的「对话长度已用」百分比；分母是模型的上下文窗口（66 tokens 对应 progress ≈ 6.6e-5，约 100 万 tokens）。
+- `input_tokens` 是本轮输入 tokens，包含之前的历史，**约等于发言当时的上下文长度**；`output_tokens` 是这一轮回答的消耗。
+- 只反映最近一次回答时的状态。新对话、刷新页面之后还没提问时读不到，返回值里就没有 `usage` 字段（不会拿上一次的旧值冒充）。
+- 每次发送前会先清掉上一轮的记录（`resetUsage()`），等本轮响应进来才有新值。
+- 工具渲染的首行会带上「上下文已用 x.xx%」。要判断该不该新开对话，看 `usage.percent`——接近模型的窗口上限就该换会话或拆小文件。
+
 ## 工具
 
 ### `deepseek_chat`
@@ -149,6 +184,8 @@ Chrome 把页面标成 `document.visibilityState === "hidden"`，DeepSeek 的虚
 **不能用 `el.value = ...` 赋值。** 页面看着有字，但 React 内部 state 没更新，
 随后点发送会发出空消息。必须用 CDP 的 `Input.insertText`。
 
+**上下文用量不在 DOM 里，靠 hook XHR。** DeepSeek 不会把 token 数画到界面上，只有 `/api/v0/chat/completion` 的 SSE 响应里有：`accumulated_token_usage` 和 `usage_breakdown`（footer.progress 是已用比例，sections 里有输入/输出 tokens）。探针用 `Page.addScriptToEvaluateOnNewDocument` 安装，新对话的导航之后依然生效；每个文档幂等。读不到（页面刚刷新、还没提问）时 `usage` 字段整个不出现，不拿旧值冒充。
+
 ## 选择器
 
 | 目标 | 选择器 | 备注 |
@@ -164,4 +201,4 @@ Chrome 把页面标成 `document.visibilityState === "hidden"`，DeepSeek 的虚
 node --test tests/plugin.test.mjs
 ```
 
-12 项，全部离线：配置合并、工具注册、schema、文件块拼装、路径校验、端口不通时的状态报告。
+18 项，全部离线：配置合并、工具注册、schema、文件块拼装、路径校验、端口不通时的状态报告。

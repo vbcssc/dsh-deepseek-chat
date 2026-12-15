@@ -109,7 +109,7 @@ try {
       await bridge.connect()
       const t0 = Date.now()
       const r = await bridge.readSessionAnswer(opts.session, { timeoutMs: opts.timeoutMs })
-      out({ ok: true, answer: r.answer, seconds: (Date.now() - t0) / 1000, sessionId: r.sessionId, pending: Boolean(r.pending) })
+      out({ ok: true, answer: r.answer, seconds: (Date.now() - t0) / 1000, sessionId: r.sessionId, pending: Boolean(r.pending), usage: r.usage })
     }
   } else if (!opts.prompt || !opts.prompt.trim()) {
     out({ ok: false, error: 'prompt 不能为空' })
@@ -134,6 +134,7 @@ try {
       search: r.search,
       sessionId: r.sessionId,
       pending: Boolean(r.pending),
+      usage: r.usage,
     })
   }
 } catch (e) {

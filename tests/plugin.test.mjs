@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-import { apply, resolveConfig, name, inject } from '../lib/index.js'
+import { apply, resolveConfig, mapUsage, name, inject } from '../lib/index.js'
 import { DeepSeekBridge, buildFileBlock, DEFAULT_PORT, DEFAULT_HOME } from '../lib/bridge.mjs'
 
 /** 记录注册了哪些工具的假 ctx。 */
@@ -140,4 +140,99 @@ test('status 在端口不通时如实报告', async () => {
   assert.equal(s.port, 65527)
   assert.equal(s.pageFound, false)
   assert.equal(typeof s.chromeExeExists, 'boolean')
+})
+
+test('mapUsage 把 bridge 的用量转成 snake_case，缺的字段不写', () => {
+  const u = mapUsage({
+    percent: 0.0066, progress: 6.6e-5, text: '截至本轮，对话长度已用 0%',
+    inputTokens: 66, outputTokens: 16, totalTokens: 82,
+    accumulatedTokenUsage: 67, cost: '0.00026 元', capturedAt: 1797317523177,
+  })
+  assert.equal(u.percent, 0.0066)
+  assert.equal(u.progress, 6.6e-5)
+  assert.equal(u.text, '截至本轮，对话长度已用 0%')
+  assert.equal(u.input_tokens, 66)
+  assert.equal(u.output_tokens, 16)
+  assert.equal(u.total_tokens, 82)
+  assert.equal(u.accumulated_token_usage, 67)
+  assert.equal(u.cost, '0.00026 元')
+  // capturedAt 是内部时间戳，不进工具输出
+  assert.equal(u.capturedAt, undefined)
+  assert.equal(u.captured_at, undefined)
+  assert.equal(mapUsage(null), undefined)
+  assert.equal(mapUsage(undefined), undefined)
+  // 值为 null / 空串的不写，免得 schema 校验失败
+  assert.equal(mapUsage({ inputTokens: null, percent: null, text: '' }), undefined)
+})
+
+test('deepseek_chat 的输出 schema 声明 usage 对象', () => {
+  const ctx = fakeCtx()
+  apply(ctx, {})
+  const chat = ctx.registered.find((t) => t.name === 'deepseek_chat')
+  const props = chat.output.schema.properties
+  assert.equal(props.usage.type, 'object')
+  assert.equal(props.usage.additionalProperties, false)
+  assert.deepEqual(Object.keys(props.usage.properties).sort(), [
+    'accumulated_token_usage', 'cost', 'input_tokens', 'output_tokens',
+    'percent', 'progress', 'text', 'total_tokens',
+  ])
+  assert.equal(props.usage.properties.percent.type, 'number')
+  assert.equal(props.usage.properties.input_tokens.type, 'number')
+})
+
+test('描述里说明 usage 各字段的含义', () => {
+  const ctx = fakeCtx()
+  apply(ctx, {})
+  const chat = ctx.registered.find((t) => t.name === 'deepseek_chat')
+  assert.match(chat.description, /usage\.percent/)
+  assert.match(chat.description, /上下文窗口/)
+  assert.match(chat.description, /input_tokens/)
+})
+
+test('render 在拿到 usage 时显示上下文百分比，没拿到时不显示', () => {
+  const ctx = fakeCtx()
+  apply(ctx, {})
+  const chat = ctx.registered.find((t) => t.name === 'deepseek_chat')
+  const withUsage = chat.output.render({}, { ok: true, answer: 'OK', seconds: 7.8, usage: { percent: 0.659 } })
+  assert.match(withUsage[0].text, /上下文已用 0\.66%/)
+  const without = chat.output.render({}, { ok: true, answer: 'OK', seconds: 7.8 })
+  assert.doesNotMatch(without[0].text, /上下文已用/)
+})
+
+test('readUsage 从 hook 状态解析出 token、百分比与原文', async () => {
+  const b = new DeepSeekBridge({ port: 65533 })
+  b.session = {
+    evaluate: async () => JSON.stringify({
+      accumulated_token_usage: 67,
+      footer: { text: '截至本轮，对话长度已用 12%', progress: 0.12 },
+      sections: [{ items: [
+        { title: '输入', subtitle: '缓存未命中', quantity: '120,000 tokens' },
+        { title: '输出', quantity: '23 tokens' },
+      ] }],
+      cost: [{ value: '0.1 元' }],
+      capturedAt: 12345,
+    }),
+  }
+  const u = await b.readUsage()
+  assert.equal(u.percent, 12)
+  assert.equal(u.progress, 0.12)
+  assert.equal(u.text, '截至本轮，对话长度已用 12%')
+  assert.equal(u.inputTokens, 120000)
+  assert.equal(u.outputTokens, 23)
+  assert.equal(u.totalTokens, 120023)
+  assert.equal(u.accumulatedTokenUsage, 67)
+  assert.equal(u.cost, '0.1 元')
+
+  // capturedAt 为 0：还没抓到本轮的响应
+  b.session = { evaluate: async () => JSON.stringify({ capturedAt: 0, footer: null, accumulated_token_usage: null }) }
+  assert.equal(await b.readUsage(), null)
+  // 页面里没有探针
+  b.session = { evaluate: async () => 'null' }
+  assert.equal(await b.readUsage(), null)
+})
+
+test('DeepSeekBridge 带有用量探针方法', () => {
+  assert.equal(typeof DeepSeekBridge.prototype.installUsageHook, 'function')
+  assert.equal(typeof DeepSeekBridge.prototype.resetUsage, 'function')
+  assert.equal(typeof DeepSeekBridge.prototype.readUsage, 'function')
 })
